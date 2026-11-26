@@ -1,0 +1,329 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Hangman Game</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: question card on top, then pendu (left) and mot + clavier (right); stacks on phones. */
+:root {
+  --bg: #EEF1F6;
+  --surface: #FFFFFF;
+  --fg: #111B2B;
+  --muted: #5A6678;
+  --line: #D5DBE6;
+  --accent: #2B59FF;
+  --accent-ink: #FFFFFF;
+  --good: #17825A;
+  --good-bg: #DDF3E9;
+  --bad: #D23B2A;
+  --bad-bg: #FBE0DB;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1420; --surface: #162032; --fg: #E8EEF9; --muted: #96A3BA; --line: #2A3850;
+    --accent: #7C9BFF; --accent-ink: #0E1420; --good: #4FD19B; --good-bg: #12342A;
+    --bad: #FF7F6E; --bad-bg: #3A1D1A; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1420; --surface: #162032; --fg: #E8EEF9; --muted: #96A3BA; --line: #2A3850;
+  --accent: #7C9BFF; --accent-ink: #0E1420; --good: #4FD19B; --good-bg: #12342A;
+  --bad: #FF7F6E; --bad-bg: #3A1D1A; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; letter-spacing: -0.01em; }
+.brand span { color: var(--accent); }
+.brand small { display: block; font-family: var(--font-body); font-weight: 500; font-size: 0.75rem; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; text-align: center; min-width: 72px; }
+.stat b { display: block; font-family: var(--font-display); font-size: 1.15rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat span { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.question { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.q-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; margin-bottom: 6px; }
+.q-text { font-family: var(--font-display); font-weight: 500; font-size: clamp(1.15rem, 3.6vw, 1.55rem); line-height: 1.3; text-wrap: balance; margin: 0; }
+
+.board { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+
+.hang-panel { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.hang-panel svg { width: 100%; max-width: 240px; height: auto; display: block; }
+.hang-panel svg * { fill: none; stroke: var(--fg); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.gallows { stroke: var(--muted) !important; }
+.part { opacity: 0; transition: opacity .25s ease; }
+.part.on { opacity: 1; }
+.part.eyes { stroke: var(--bad) !important; stroke-width: 3; }
+.lives { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+.pips { display: flex; gap: 5px; }
+.pip { width: 12px; height: 12px; border-radius: 50%; background: var(--good); transition: background .2s; }
+.pip.lost { background: var(--line); }
+
+.play { display: flex; flex-direction: column; gap: 18px; }
+.word { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 44px; }
+.cell {
+  width: min(5.4vw, 42px); height: min(7vw, 54px);
+  display: grid; place-items: center;
+  border-bottom: 3px solid var(--fg);
+  font-family: var(--font-display); font-weight: 700;
+  font-size: min(4.4vw, 30px);
+}
+.cell.revealed-lost { color: var(--bad); }
+.cell.hinted { color: var(--accent); }
+
+.status { min-height: 3.2em; border-radius: 8px; padding: 10px 14px; font-size: 0.95rem; background: var(--bg); color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.status.win { background: var(--good-bg); color: var(--good); font-weight: 600; }
+.status.lose { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+
+.kb { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.row { display: flex; gap: 5px; justify-content: center; width: 100%; }
+.key {
+  flex: 1 1 0; max-width: 46px; min-width: 0; height: 46px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  border-radius: 8px; font-family: var(--font-display); font-weight: 700; font-size: 1rem;
+  cursor: pointer;
+}
+.key:hover:not(:disabled) { border-color: var(--accent); }
+.key:disabled { cursor: default; }
+.key.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.key.ko { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); text-decoration: line-through; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 9px 16px; font-family: var(--font-body); font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.foot { font-size: 0.8rem; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .part, .pip { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">Hangman<span>Game</span></div>
+    <div class="stats" aria-label="Score">
+      <div class="stat"><b id="sWins">0</b><span>Gagnés</span></div>
+      <div class="stat"><b id="sLosses">0</b><span>Perdus</span></div>
+      <div class="stat"><b id="sStreak">0</b><span>Série</span></div>
+    </div>
+  </header>
+
+  <section class="question" aria-labelledby="qtext">
+    <div class="q-meta"><span id="qNum">Question 1</span><span id="qLen">Mot de 0 lettres</span></div>
+    <p class="q-text" id="qtext">Chargement…</p>
+  </section>
+
+  <div class="board">
+    <section class="panel hang-panel" aria-label="Le pendu">
+      <svg viewBox="0 0 200 230" role="img" aria-label="Dessin du pendu" id="hangSvg">
+        <g class="gallows">
+          <line x1="20" y1="215" x2="120" y2="215"/>
+          <line x1="50" y1="215" x2="50" y2="20"/>
+          <line x1="50" y1="20" x2="140" y2="20"/>
+          <line x1="140" y1="20" x2="140" y2="50"/>
+        </g>
+        <circle class="part" cx="140" cy="68" r="18"/>
+        <line class="part" x1="140" y1="86" x2="140" y2="145"/>
+        <line class="part" x1="140" y1="100" x2="115" y2="125"/>
+        <line class="part" x1="140" y1="100" x2="165" y2="125"/>
+        <line class="part" x1="140" y1="145" x2="118" y2="180"/>
+        <line class="part" x1="140" y1="145" x2="162" y2="180"/>
+        <g class="part eyes">
+          <line x1="132" y1="62" x2="138" y2="68"/><line x1="138" y1="62" x2="132" y2="68"/>
+          <line x1="142" y1="62" x2="148" y2="68"/><line x1="148" y1="62" x2="142" y2="68"/>
+          <line x1="133" y1="77" x2="147" y2="77"/>
+        </g>
+      </svg>
+      <div class="lives"><span id="livesText">7 erreurs permises</span><div class="pips" id="pips" aria-hidden="true"></div></div>
+    </section>
+
+    <section class="panel play" aria-label="Zone de jeu">
+      <div class="word" id="word" aria-live="polite"></div>
+      <div class="status" id="status" role="status">Choisissez une lettre pour commencer.</div>
+      <div class="kb" id="kb"></div>
+      <div class="actions">
+        <button class="btn" id="hintBtn" type="button">Indice (coûte une erreur)</button>
+        <button class="btn primary" id="nextBtn" type="button">Mot suivant</button>
+      </div>
+    </section>
+  </div>
+  <p class="foot">Vous pouvez aussi jouer avec le clavier de votre ordinateur.</p>
+</div>
+
+<script>
+(function () {
+  var MAX = 7;
+  var WORDS = [
+    ["ALGORITHME", "Suite d'instructions précises qu'un ordinateur suit pour résoudre un problème."],
+    ["NEURONE", "Unité de calcul d'un réseau d'IA, inspirée d'une cellule du cerveau."],
+    ["DONNEES", "Textes, images, chiffres : c'est le carburant dont l'IA a besoin pour apprendre."],
+    ["CHATBOT", "Programme avec lequel vous discutez par écrit comme avec une personne."],
+    ["PROMPT", "Instruction que vous écrivez pour demander quelque chose à une IA."],
+    ["APPRENTISSAGE", "Processus par lequel une IA s'améliore à partir d'exemples. On parle de machine learning."],
+    ["RESEAU", "Un ... de neurones empile plusieurs couches de calculs pour reconnaître des formes."],
+    ["MODELE", "Résultat de l'entraînement d'une IA, utilisé ensuite pour répondre aux questions."],
+    ["ENTRAINEMENT", "Phase pendant laquelle une IA s'exerce sur des millions d'exemples."],
+    ["BIAIS", "Préjugé injuste qu'une IA peut copier à partir des données qu'on lui a données."],
+    ["HALLUCINATION", "Quand une IA invente une réponse fausse en la présentant comme vraie."],
+    ["TOKEN", "Petit morceau de texte (mot ou syllabe) que les modèles de langage lisent un par un."],
+    ["PIXEL", "Plus petit point d'une image numérique, que l'IA analyse pour reconnaître un objet."],
+    ["PYTHON", "Langage de programmation le plus utilisé pour créer des IA."],
+    ["CAPTEUR", "Organe d'un robot qui mesure son environnement : lumière, distance, température."],
+    ["DEEPFAKE", "Vidéo truquée par IA qui imite le visage ou la voix d'une vraie personne."],
+    ["TURING", "Mathématicien britannique qui a imaginé un célèbre test pour savoir si une machine pense."],
+    ["ETHIQUE", "Réflexion sur ce qu'il est juste ou non de faire avec l'IA."],
+    ["GENERATIVE", "Type d'IA qui crée du contenu nouveau : texte, image, musique."],
+    ["ROBOT", "Machine capable d'effectuer des tâches physiques, parfois guidée par une IA."],
+    ["INTELLIGENCE", "Le deuxième mot de « IA » : la capacité de comprendre et de résoudre des problèmes."],
+    ["ARTIFICIELLE", "Le dernier mot de « IA » : créée par l'humain et non par la nature."],
+    ["TRADUCTION", "Tâche où une IA passe un texte du français à l'anglais, par exemple."],
+    ["CLAUDE", "Assistant IA créé par l'entreprise Anthropic."],
+    ["CLASSIFICATION", "Tâche qui consiste à ranger des éléments dans des catégories, comme spam ou pas spam."],
+    ["VISION", "Domaine de l'IA qui permet à une machine de comprendre les images : la ... par ordinateur."],
+    ["CODE", "Ensemble de lignes écrites par un programmeur pour dire à l'ordinateur quoi faire."],
+    ["ORDINATEUR", "Machine sur laquelle tourne une IA, composée de processeurs et de mémoire."],
+    ["CERVEAU", "Organe humain qui a inspiré les réseaux de neurones artificiels."],
+    ["VOCAL", "Un assistant ... comme Siri ou Alexa comprend ce que vous dites à voix haute."]
+  ];
+  var ROWS = ["AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"];
+  var KEY = "madjid-education-v1";
+
+  var el = {
+    word: document.getElementById("word"), kb: document.getElementById("kb"),
+    status: document.getElementById("status"), qtext: document.getElementById("qtext"),
+    qNum: document.getElementById("qNum"), qLen: document.getElementById("qLen"),
+    pips: document.getElementById("pips"), lives: document.getElementById("livesText"),
+    hint: document.getElementById("hintBtn"), next: document.getElementById("nextBtn"),
+    sW: document.getElementById("sWins"), sL: document.getElementById("sLosses"), sS: document.getElementById("sStreak"),
+    parts: document.querySelectorAll(".part")
+  };
+
+  var stats = { wins: 0, losses: 0, streak: 0 };
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && typeof saved.wins === "number") stats = saved; } catch (e) {}
+  function saveStats() { try { localStorage.setItem(KEY, JSON.stringify(stats)); } catch (e) {} }
+
+  var queue = [], current = null, guessed = {}, hinted = {}, errors = 0, over = false, qCount = 0;
+
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function nextWord() {
+    if (!queue.length) queue = shuffle(WORDS.slice());
+    return queue.pop();
+  }
+
+  // Build keyboard once
+  var keyEls = {};
+  ROWS.forEach(function (r) {
+    var row = document.createElement("div"); row.className = "row";
+    r.split("").forEach(function (ch) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "key"; b.textContent = ch; b.setAttribute("aria-label", "Lettre " + ch);
+      b.addEventListener("click", function () { guess(ch); });
+      keyEls[ch] = b; row.appendChild(b);
+    });
+    el.kb.appendChild(row);
+  });
+  // Pips
+  for (var i = 0; i < MAX; i++) { var p = document.createElement("span"); p.className = "pip"; el.pips.appendChild(p); }
+  var pipEls = el.pips.children;
+
+  function renderStats() { el.sW.textContent = stats.wins; el.sL.textContent = stats.losses; el.sS.textContent = stats.streak; }
+
+  function uniqueLetters() { var o = {}; current[0].split("").forEach(function (c) { o[c] = 1; }); return Object.keys(o); }
+  function isSolved() { return uniqueLetters().every(function (c) { return guessed[c]; }); }
+
+  function renderWord() {
+    el.word.innerHTML = "";
+    current[0].split("").forEach(function (c) {
+      var d = document.createElement("div"); d.className = "cell";
+      if (guessed[c]) { d.textContent = c; if (hinted[c]) d.classList.add("hinted"); }
+      else if (over) { d.textContent = c; d.classList.add("revealed-lost"); }
+      el.word.appendChild(d);
+    });
+  }
+  function renderHang() {
+    el.parts.forEach(function (p, i) { p.classList.toggle("on", i < errors); });
+    for (var i = 0; i < MAX; i++) pipEls[i].classList.toggle("lost", i < errors);
+    var left = MAX - errors;
+    el.lives.textContent = left + (left > 1 ? " erreurs permises" : " erreur permise");
+  }
+  function renderKeys() {
+    Object.keys(keyEls).forEach(function (c) {
+      var b = keyEls[c], used = !!guessed[c], inWord = current[0].indexOf(c) !== -1;
+      b.disabled = used || over;
+      b.classList.toggle("ok", used && inWord);
+      b.classList.toggle("ko", used && !inWord);
+    });
+  }
+  function renderHint() {
+    var hidden = uniqueLetters().filter(function (c) { return !guessed[c]; }).length;
+    el.hint.disabled = over || hidden <= 1 || errors >= MAX - 1;
+  }
+  function setStatus(msg, cls) { el.status.textContent = msg; el.status.className = "status" + (cls ? " " + cls : ""); }
+  function renderAll() { renderWord(); renderHang(); renderKeys(); renderHint(); }
+
+  function endGame(won) {
+    over = true;
+    if (won) { stats.wins++; stats.streak++; setStatus("Bravo ! Le mot était " + current[0] + ".", "win"); }
+    else { stats.losses++; stats.streak = 0; setStatus("Le pendu est mort. Le mot était " + current[0] + ".", "lose"); }
+    saveStats(); renderStats(); renderAll(); el.next.focus();
+  }
+
+  function guess(ch) {
+    if (over || guessed[ch]) return;
+    guessed[ch] = true;
+    if (current[0].indexOf(ch) === -1) {
+      errors++;
+      if (errors >= MAX) { renderAll(); endGame(false); return; }
+      setStatus("Raté : il n'y a pas de " + ch + ".", "");
+    } else {
+      if (isSolved()) { renderAll(); endGame(true); return; }
+      setStatus("Bien vu : le " + ch + " est dans le mot.", "");
+    }
+    renderAll();
+  }
+
+  function useHint() {
+    if (over) return;
+    var hidden = uniqueLetters().filter(function (c) { return !guessed[c]; });
+    if (hidden.length <= 1 || errors >= MAX - 1) return;
+    var c = hidden[Math.floor(Math.random() * hidden.length)];
+    guessed[c] = true; hinted[c] = true; errors++;
+    setStatus("Indice : la lettre " + c + " est révélée, au prix d'une erreur.", "");
+    renderAll();
+  }
+
+  function start() {
+    current = nextWord(); guessed = {}; hinted = {}; errors = 0; over = false; qCount++;
+    el.qNum.textContent = "Question " + qCount;
+    el.qLen.textContent = "Mot de " + current[0].length + " lettres";
+    el.qtext.textContent = current[1];
+    setStatus("Choisissez une lettre pour commencer.", "");
+    renderAll(); renderStats();
+  }
+
+  el.hint.addEventListener("click", useHint);
+  el.next.addEventListener("click", start);
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[a-zA-Z]$/.test(e.key)) { guess(e.key.toUpperCase()); }
+    else if (e.key === "Enter" && over && document.activeElement !== el.next) { start(); }
+  });
+
+  start();
+})();
+</script>
+
+</body></html>
